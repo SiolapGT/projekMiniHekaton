@@ -262,14 +262,17 @@ def extract_invoice_with_ocr(ocr_engine: RapidOCR, image_path: Path) -> Extracte
             raise RuntimeError(f"Gagal mengenali CompanyName pada {image_path.name}")
         company_name = top_left[0].strip()
 
-    # 2. InvoiceNo (prioritaskan area atas invoice agar tidak tertukar teks tabel bawah)
+    # 2. InvoiceNo (wajib ada '#' pada regex agar tidak mencocokkan judul besar 'INVOICE' lintas baris)
+    top_right_texts = [b.text for b in boxes if b.cx > width * 0.45 and b.cy < height * 0.35]
+    top_right_joined = "\n".join(top_right_texts)
     top_text = "\n".join(b.text for b in boxes if b.cy < height * 0.45)
     invoice_no: Optional[str] = None
-    # Pola 'Invoice #284228' (Aenean LLC) atau '# 11577' (Sit Amet Corp.)
+    # Pola 'Invoice #284228' / 'Invoice#284213' (Aenean LLC) atau '# 11577' (Sit Amet Corp.)
     m_inv = (
-        re.search(r"Invoice\s*#?\s*(\d{4,8})\b", top_text, flags=re.IGNORECASE)
-        or re.search(r"#\s*(\d{4,8})\b", top_text)
-        or re.search(r"(?:Invoice\s*#?\s*|#\s*)(\d{4,8})\b", full_text, flags=re.IGNORECASE)
+        re.search(r"Invoice[ \t]*#[ \t]*(\d{4,8})\b", top_right_joined, flags=re.IGNORECASE)
+        or re.search(r"#[ \t]*(\d{4,8})\b", top_right_joined)
+        or re.search(r"Invoice[ \t]*#[ \t]*(\d{4,8})\b", top_text, flags=re.IGNORECASE)
+        or re.search(r"#[ \t]*(\d{4,8})\b", top_text)
     )
     if m_inv:
         invoice_no = m_inv.group(1)
@@ -320,7 +323,7 @@ def extract_invoice_with_ocr(ocr_engine: RapidOCR, image_path: Path) -> Extracte
     )
     tax_val = find_value_right_of_label(
         boxes,
-        label_pattern=r"(?:Sales\s+)?Tax\s*\(\s*\d+%\s*\)\s*:?",
+        label_pattern=r"(?:Sales\s*)?Tax\s*\(\s*\d+%\s*\)\s*:?",
         min_y_ratio=0.35,
         img_height=height,
     )
@@ -564,7 +567,7 @@ def main() -> int:
         except Exception:
             upload_result = upload_resp.text()
 
-        page.wait_for_timeout(1000)
+        page.wait_for_timeout(1800)
         screenshot_path = OUTPUT_DIR / "challenge2_result.png"
         page.screenshot(path=str(screenshot_path), full_page=True)
 
