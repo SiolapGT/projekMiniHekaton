@@ -1,6 +1,6 @@
-# Mini Hackathon — Solusi RPA Challenge (Python + Playwright + RapidOCR)
+# Mini Hackathon — RPA Challenge (Python + Playwright + RapidOCR)
 
-Solusi otomatisasi lengkap dengan browser terlihat (**visible UI / `headless=False`**) untuk menyelesaikan kedua challenge RPA:
+Challenge RPA:
 
 1. **Challenge 1 — The Automation Challenge** (`https://www.theautomationchallenge.com/`)
 2. **Challenge 2 — OCR Challenge** (`https://rpachallengeocr.azurewebsites.net/`)
@@ -9,7 +9,7 @@ Solusi otomatisasi lengkap dengan browser terlihat (**visible UI / `headless=Fal
 
 ## Struktur File
 
-- `challenge1_automation.py` — Script otomatisasi pengisian 50 baris form dinamis Bubble.io dari file Excel.
+- `challenge1_automation.py` — Script automation pengisian 50 baris form dinamis Bubble.io dari file Excel.
 - `challenge2_ocr.py` — Script pembacaan tabel multi-halaman, filter `Due Date <= Today`, unduh invoice, ekstraksi data dengan **RapidOCR**, pembuatan CSV sesuai `example.csv`, dan upload otomatis.
 - `requirements.txt` — Daftar dependency Python.
 - `data/` — Lokasi penyimpanan file Excel, `example.csv`, dan gambar invoice yang diunduh otomatis.
@@ -50,7 +50,7 @@ python challenge1_automation.py --delay 150
 python challenge2_ocr.py
 ```
 
-**Alur kerja otomatis (100% end-to-end tanpa intervensi manual):**
+**Alur kerja otomatis**
 1. Membuka `https://rpachallengeocr.azurewebsites.net/` di browser terlihat.
 2. Mengunduh `/invoices/example.csv` untuk memastikan header CSV persis `ID,DueDate,InvoiceNo,InvoiceDate,CompanyName,TotalDue`.
 3. Mengklik tombol **START** dan membaca waktu server langsung dari HTTP response `/seed` agar filter tanggal bebas masalah perbedaan zona waktu.
