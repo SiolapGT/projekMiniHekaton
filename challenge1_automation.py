@@ -51,7 +51,14 @@ FIELD_ALIASES: Dict[str, set[str]] = {
     "EIN": {"ein", "employeridentificationnumber"},
     "Sector": {"sector", "industry"},
     "Automation Tool": {"automationtool", "tool", "rpatool"},
-    "Annual Saving": {"annualsaving", "annualsavings", "saving", "savings"},
+    "Annual Saving": {
+        "annualsaving",
+        "annualsavings",
+        "annualautomationsaving",
+        "annualautomationsavings",
+        "saving",
+        "savings",
+    },
     "Date": {"date", "dateoffirstproject", "firstprojectdate", "projectdate"},
 }
 
@@ -216,6 +223,15 @@ def detect_blocking_popup_or_captcha(page: Page) -> Optional[str]:
                 if (!isVisible(p)) continue;
                 const txt = (p.innerText || '').trim();
                 const lower = txt.toLowerCase();
+                // Abaikan popup skor akhir / selesai challenge
+                if (
+                    lower.includes('success rate') ||
+                    lower.includes('your score') ||
+                    lower.includes('congratulations') ||
+                    lower.includes('challenge completed')
+                ) {
+                    continue;
+                }
                 if (lower.includes('sign up') || lower.includes('or login') || lower.includes('password')) {
                     return 'LOGIN_MODAL';
                 }
@@ -537,6 +553,9 @@ def click_submit_and_wait_transition(page: Page, is_last_row: bool) -> None:
 
     deadline = time.time() + 12.0
     while time.time() < deadline:
+        if is_challenge_completed(page):
+            return
+
         popup_msg = detect_blocking_popup_or_captcha(page)
         if popup_msg:
             print(f"\n[INTERUPSI TERDETEKSI] {popup_msg}")
@@ -687,11 +706,15 @@ def main() -> int:
         # 1. Pastikan user sudah login terlebih dahulu (sesi tersimpan di ./browser_profile)
         ensure_logged_in(page)
 
-        # 2. Siapkan file Excel (pakai --excel jika diberikan, atau unduh langsung dari website)
+        # 2. Siapkan file Excel (pakai --excel jika diberikan, pakai cache lokal jika sudah ada, atau unduh)
         excel_path = args.excel
         if excel_path is None:
             default_excel = DATA_DIR / "challenge1_data.xlsx"
-            excel_path = download_challenge_excel(context, page, default_excel)
+            if default_excel.exists() and default_excel.stat().st_size > 0:
+                print(f"[OK] Menggunakan file Excel yang sudah terunduh: {default_excel}")
+                excel_path = default_excel
+            else:
+                excel_path = download_challenge_excel(context, page, default_excel)
 
         rows = load_excel_rows(excel_path)
         print(f"[OK] Berhasil membaca {len(rows)} baris data dari {excel_path.name}")
