@@ -25,7 +25,13 @@ import time
 from typing import Dict, List, Optional
 
 import openpyxl
-from playwright.sync_api import BrowserContext, Download, Page, sync_playwright
+from playwright.sync_api import (
+    BrowserContext,
+    Download,
+    Page,
+    TimeoutError as PlaywrightTimeoutError,
+    sync_playwright,
+)
 
 CHALLENGE_URL = "https://www.theautomationchallenge.com/"
 BASE_DIR = Path(__file__).resolve().parent
@@ -158,7 +164,7 @@ def download_challenge_excel(context: BrowserContext, page: Page, dest_path: Pat
     context.on("page", lambda p: p.on("download", on_download))
 
     dl_btn = page.locator(
-        "div.clickable-element, a, button",
+        "div.clickable-element:visible, a:visible, button:visible",
         has_text=re.compile(r"Download\s+Excel", re.IGNORECASE),
     ).first
     dl_btn.wait_for(state="visible", timeout=15000)
@@ -247,6 +253,12 @@ def detect_blocking_popup_or_captcha(page: Page) -> Optional[str]:
                     return 'Terdeteksi popup modal: ' + txt.slice(0, 80).replace(/\\s+/g, ' ');
                 }
             }
+
+            // 3. Cek overlay backdrop Bubble (div.greyout) yang memblokir klik
+            const greyouts = Array.from(document.querySelectorAll('div.greyout'));
+            if (greyouts.some(isVisible)) {
+                return 'Terdeteksi overlay popup / reCAPTCHA aktif (div.greyout)';
+            }
             return null;
         }"""
     )
@@ -323,7 +335,7 @@ def launch_persistent_browser(playwright_instance, profile_dir: Path) -> Browser
         user_data_dir=str(profile_dir),
         headless=False,
         accept_downloads=True,
-        viewport={"width": 1366, "height": 860},
+        viewport={"width": 1440, "height": 950},
     )
     for channel in ("chrome", "msedge"):
         try:
@@ -340,7 +352,7 @@ def ensure_logged_in(page: Page) -> None:
     """Pastikan user sudah login sebelum mengunduh Excel atau menekan tombol Start."""
     while True:
         needs_auth_btn = page.locator(
-            "button, div.clickable-element",
+            "button:visible, div.clickable-element:visible",
             has_text=re.compile(r"SIGN\s*UP\s*OR\s*LOGIN", re.IGNORECASE),
         )
         popup_state = detect_blocking_popup_or_captcha(page)
@@ -364,7 +376,7 @@ def ensure_logged_in_and_started(page: Page) -> None:
     while not is_submit_visible(page):
         # Cek apakah ada tombol SIGN UP OR LOGIN di header
         needs_auth_btn = page.locator(
-            "button, div.clickable-element",
+            "button:visible, div.clickable-element:visible",
             has_text=re.compile(r"SIGN\s*UP\s*OR\s*LOGIN", re.IGNORECASE),
         )
         if needs_auth_btn.count() > 0 and needs_auth_btn.first.is_visible():
@@ -380,7 +392,7 @@ def ensure_logged_in_and_started(page: Page) -> None:
         # Klik tombol Start jika belum masuk mode Submit
         if not is_submit_visible(page):
             start_btn = page.locator(
-                "button, div.clickable-element",
+                "button:visible, div.clickable-element:visible",
                 has_text=re.compile(r"^\s*Start\s*$", re.IGNORECASE),
             )
             if start_btn.count() > 0 and start_btn.first.is_visible():
@@ -540,16 +552,57 @@ def match_and_tag_fields(page: Page) -> Dict[str, object]:
     )
 
 
+def click_visible_submit(page: Page) -> None:
+    """Tandai dan klik tombol Submit yang sedang aktif/visible (Bubble memiliki submit1..submit4)."""
+    found = page.evaluate(
+        """() => {
+            document.querySelectorAll('[data-tac-submit]').forEach(el => el.removeAttribute('data-tac-submit'));
+            const isVisible = (el) => {
+                if (!el) return false;
+                let cur = el;
+                while (cur && cur !== document.body) {
+                    const st = window.getComputedStyle(cur);
+                    if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity) === 0) {
+                        return false;
+                    }
+                    cur = cur.parentElement;
+                }
+                const r = el.getBoundingClientRect();
+                return r.width > 10 && r.height > 10;
+            };
+            const els = Array.from(
+                document.querySelectorAll('button, input[type="submit"], div.clickable-element, [role="button"]')
+            );
+            const target = els.find(
+                el => isVisible(el) && !el.closest('.bubble-element.Popup') &&
+                      (el.innerText || el.value || '').trim().toLowerCase() === 'submit'
+            );
+            if (!target) return false;
+            target.setAttribute('data-tac-submit', '1');
+            return true;
+        }"""
+    )
+    if not found:
+        raise RuntimeError("Tombol Submit yang visible tidak ditemukan.")
+    try:
+        page.locator('[data-tac-submit="1"]').first.click(timeout=2500)
+    except PlaywrightTimeoutError:
+        popup_msg = detect_blocking_popup_or_captcha(page) or "Overlay popup menghalangi tombol Submit"
+        print(f"\n[INTERUPSI TERDETEKSI] {popup_msg}", flush=True)
+        print("Silakan selesaikan/tutup popup secara manual di jendela Chrome.", flush=True)
+        input("Tekan ENTER setelah popup tertutup untuk melanjutkan... ")
+        page.wait_for_timeout(300)
+        # Cari ulang dan klik tombol Submit yang aktif setelah popup ditutup user
+        if is_submit_visible(page):
+            click_visible_submit(page)
+
+
 def click_submit_and_wait_transition(page: Page, is_last_row: bool) -> None:
     """
     Klik tombol Submit, lalu tunggu hingga Bubble mereset form untuk baris berikutnya
     (atau memunculkan layar skor akhir / popup CAPTCHA).
     """
-    submit_btn = page.locator(
-        'button, input[type="submit"], div.clickable-element, [role="button"]'
-    ).filter(has_text=re.compile(r"^\s*Submit\s*$", re.IGNORECASE)).first
-
-    submit_btn.click()
+    click_visible_submit(page)
 
     deadline = time.time() + 12.0
     while time.time() < deadline:
@@ -569,7 +622,7 @@ def click_submit_and_wait_transition(page: Page, is_last_row: bool) -> None:
                 }"""
             )
             if still_filled and is_submit_visible(page):
-                submit_btn.click()
+                click_visible_submit(page)
                 deadline = time.time() + 12.0
                 continue
 
@@ -641,7 +694,16 @@ def fill_single_row(page: Page, row: Dict[str, str], row_num: int, total_rows: i
     for field_name in CANONICAL_FIELDS:
         val = row.get(field_name, "")
         loc = page.locator(f'input[data-tac-field="{field_name}"]').first
-        loc.fill(val)
+        try:
+            loc.fill(val, timeout=2500)
+        except PlaywrightTimeoutError:
+            popup_msg = detect_blocking_popup_or_captcha(page) or "Overlay popup menghalangi input field"
+            print(f"\n[INTERUPSI TERDETEKSI] {popup_msg}", flush=True)
+            print("Silakan selesaikan/tutup popup secara manual di jendela Chrome.", flush=True)
+            input("Tekan ENTER setelah popup tertutup untuk melanjutkan... ")
+            page.wait_for_timeout(300)
+            match_and_tag_fields(page)
+            page.locator(f'input[data-tac-field="{field_name}"]').first.fill(val, timeout=5000)
 
     # Pastikan input terakhir juga memicu change & blur sebelum Submit diklik
     page.evaluate(
@@ -730,10 +792,11 @@ def main() -> int:
                 page.wait_for_timeout(args.delay)
 
         elapsed = time.perf_counter() - t0
-        page.wait_for_timeout(1200)
+        page.evaluate("window.scrollTo(0, 0)")
+        page.wait_for_timeout(1500)
 
         screenshot_path = OUTPUT_DIR / "challenge1_result.png"
-        page.screenshot(path=str(screenshot_path), full_page=True)
+        page.screenshot(path=str(screenshot_path), full_page=False)
 
         summary = is_challenge_completed(page)
         print("\n" + "=" * 68)

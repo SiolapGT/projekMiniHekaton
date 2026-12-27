@@ -415,7 +415,7 @@ def main() -> int:
                 continue
         if browser is None:
             browser = p.chromium.launch(headless=False)
-        context = browser.new_context(viewport={"width": 1280, "height": 860})
+        context = browser.new_context(viewport={"width": 1440, "height": 950})
         page = context.new_page()
 
         print(f"[INFO] Membuka {CHALLENGE_URL} ...")
@@ -567,9 +567,10 @@ def main() -> int:
         except Exception:
             upload_result = upload_resp.text()
 
-        page.wait_for_timeout(1800)
+        page.evaluate("window.scrollTo(0, 0)")
+        page.wait_for_timeout(1500)
         screenshot_path = OUTPUT_DIR / "challenge2_result.png"
-        page.screenshot(path=str(screenshot_path), full_page=True)
+        page.screenshot(path=str(screenshot_path), full_page=False)
 
         print("\n" + "=" * 68)
         print(f"[SELESAI] Proses OCR & Upload selesai dalam {elapsed:.2f} detik!")

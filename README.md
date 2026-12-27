@@ -7,6 +7,16 @@ Challenge RPA:
 
 ---
 
+## Hasil Eksekusi (Screenshot Skor & Waktu)
+
+### 1. Automation Challenge — 100% (350/350 fields) dalam 98.765 detik
+![Hasil Challenge 1](screenshots/challenge1_result.png)
+
+### 2. OCR Challenge — Lulus dalam 13.582 detik
+![Hasil Challenge 2](screenshots/challenge2_result.png)
+
+---
+
 ## Struktur File
 
 - `challenge1_automation.py` — Script automation pengisian 50 baris form dinamis Bubble.io dari file Excel.
